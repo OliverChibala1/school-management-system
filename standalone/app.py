@@ -19,7 +19,7 @@ DB_PATH = Path(os.environ.get("SCHOOL_DB", ROOT / "school.db"))
 PORT = int(os.environ.get("PORT", "8000"))
 SESSIONS: dict[str, int] = {}
 INITIAL_EMAIL = "oliverchibala@gmail.com"
-INITIAL_PASSWORD = "0l1v3r"
+INITIAL_PASSWORD = "0l1v3rCd2026!A"
 
 SCHEMA = """
 PRAGMA foreign_keys = ON;
@@ -92,7 +92,13 @@ def initialize() -> None:
     with connect() as db:
         db.executescript(SCHEMA)
         db.execute(
-            "INSERT OR IGNORE INTO users(name,email,password,role) VALUES(?,?,?,'admin')",
+            """INSERT INTO users(name,email,password,role)
+               VALUES(?,?,?,'admin')
+               ON CONFLICT(email) DO UPDATE SET
+                 name=excluded.name,
+                 password=excluded.password,
+                 role='admin',
+                 active=1""",
             ("School Administrator", INITIAL_EMAIL, hash_password(INITIAL_PASSWORD)),
         )
 

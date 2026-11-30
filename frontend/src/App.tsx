@@ -27,7 +27,7 @@ async function request(path: string, token: string, init: RequestInit = {}) {
 }
 
 function Login({ onLogin, schoolName }: { onLogin: (token: string, user: User) => void; schoolName: string }) {
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState('oliverchibala@gmail.com');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -386,7 +386,41 @@ function ModulePage({page,token,user,onSaved,onMessage}:{page:string;token:strin
   {page==='Academic results'&&<><form className="form-grid module-form" onSubmit={e=>submit(e,'/marks')}>{select('studentId','Learner',students.map(s=>({value:s.id,label:`${s.firstName} ${s.lastName} (${s.admissionNumber})`})))}{select('subjectId','Subject',subjects.map(s=>({value:s.id,label:s.name})))}{input('assessmentName','Assessment')}{input('term','Term (e.g. Term 1)')}{input('academicYear','Academic year','number')}{input('score','Score','number')}{input('maximumScore','Maximum score','number')}<button className="primary-btn" disabled={busy}>Save result</button></form><div className="table-wrap"><table><thead><tr><th>LEARNER</th><th>SUBJECT</th><th>ASSESSMENT</th><th>TERM / YEAR</th><th>SCORE</th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><td>{r.firstName} {r.lastName}</td><td>{r.subjectName}</td><td>{r.assessmentName}</td><td>{r.term} / {r.academicYear}</td><td>{r.score}/{r.maximumScore} ({r.percentage}%)</td></tr>)}</tbody></table></div></>}
   {page==='Fees'&&<><div className="module-summary"><strong>Track invoices, balances, and payments in one place.</strong><span>Amounts shown in Zambian Kwacha (ZMW).</span></div><form className="form-grid module-form" onSubmit={e=>submit(e,'/fees')}>{select('studentId','Learner',students.map(s=>({value:s.id,label:`${s.firstName} ${s.lastName} (${s.admissionNumber})`})))}{input('description','Fee description')}{input('term','Term')}{input('academicYear','Academic year','number')}{input('amount','Invoice amount (ZMW)','number')}{input('dueDate','Due date','date',false)}<button className="primary-btn" disabled={busy}>Create invoice</button></form><div className="table-wrap"><table><thead><tr><th>LEARNER</th><th>ITEM</th><th>TERM</th><th>INVOICED</th><th>PAID</th><th>BALANCE</th><th>RECORD PAYMENT</th></tr></thead><tbody>{rows.map(r=><tr key={r.id}><td>{r.firstName} {r.lastName}<small className="table-sub">{r.admissionNumber}</small></td><td>{r.description}</td><td>{r.term} {r.academicYear}</td><td>{money(r.amount)}</td><td>{money(r.amountPaid)}</td><td><strong>{money(r.balance)}</strong><small className="table-sub">{r.status}</small></td><td>{Number(r.balance)>0&&<form className="payment-form" onSubmit={async e=>{e.preventDefault();const f=e.currentTarget;const fd=new FormData(f);try{await request(`/fees/${r.id}/payments`,token,{method:'POST',body:JSON.stringify({amount:Number(fd.get('amount')),method:fd.get('method')})});await load();onSaved()}catch(err){setError(err instanceof Error?err.message:'Could not save payment.')}}}><input aria-label="Payment amount" name="amount" type="number" min="0.01" max={r.balance} step="0.01" placeholder="Amount" required/><select name="method"><option>cash</option><option>bank transfer</option><option>mobile money</option><option>card</option></select><button className="secondary-btn">Record</button></form>}</td></tr>)}</tbody></table></div></>}
   {page==='Announcements'&&<><form className="form-grid module-form" onSubmit={e=>submit(e,'/announcements')}>{input('title','Announcement title')}<label className="span-two">Message<textarea name="body" rows={4} required maxLength={10000}/></label><button className="primary-btn" disabled={busy}>Save as draft</button></form><div className="announcement-list">{rows.map(r=><article className="announcement-card" key={r.id}><div className="announcement-meta"><span className={`status-pill ${r.published?'paid':'unpaid'}`}>{r.published?'Published':'Draft'}</span><span>{new Date(r.createdAt).toLocaleDateString()}</span></div><h4>{r.title}</h4><p>{r.body}</p><button className="secondary-btn" onClick={async()=>{try{await request(`/announcements/${r.id}`,token,{method:'PATCH',body:JSON.stringify({published:!r.published})});await load();onSaved()}catch(e){setError(e instanceof Error?e.message:'Could not update announcement.')}}}>{r.published?'Unpublish':'Publish announcement'}</button></article>)}</div></>}
-  {page==='Reports'&&<><form className="form-grid module-form" onSubmit={async e=>{e.preventDefault();const f=e.currentTarget;const fd=new FormData(f);try{const sid=String(fd.get('studentId'));const term=encodeURIComponent(String(fd.get('term')||''));const year=String(fd.get('academicYear'));setReport(await request(`/reports/students/${sid}?term=${term}&year=${year}`,token))}catch(err){setError(err instanceof Error?err.message:'Could not create report.')}}}>{select('studentId','Learner',students.map(s=>({value:s.id,label:`${s.firstName} ${s.lastName} (${s.admissionNumber})`})))}{input('term','Term (leave blank for full year)','text',false)}{input('academicYear','Academic year','number')}<button className="primary-btn">Generate report</button></form>{report&&<article className="report-sheet"><header><div><span className="eyebrow">SCHOOL MANAGEMENT SYSTEM</span><h2>Student Report</h2></div><button className="secondary-btn no-print" onClick={()=>window.print()}>Print report</button></header><p><strong>{report.student.firstName} {report.student.lastName}</strong> · {report.student.admissionNumber} · {report.student.className||'No class assigned'}</p><p>{report.term||'Full year'} · {report.academicYear}</p><div className="stat-grid report-stats"><div className="stat-card"><span>Attendance</span><strong>{report.attendance.recorded?Math.round(report.attendance.present/report.attendance.recorded*100):0}%</strong></div><div className="stat-card"><span>Days recorded</span><strong>{report.attendance.recorded}</strong></div><div className="stat-card"><span>Late arrivals</span><strong>{report.attendance.late}</strong></div></div><div className="table-wrap"><table><thead><tr><th>SUBJECT</th><th>ASSESSMENT</th><th>SCORE</th><th>PERCENT</th></tr></thead><tbody>{report.marks.map((m:any,i:number)=><tr key={i}><td>{m.subjectName}</td><td>{m.assessmentName}</td><td>{m.score} / {m.maximumScore}</td><td>{m.percentage}%</td></tr>)}</tbody></table></div></article>}</>}
+  {page==='Reports'&&<>
+    <form className="form-grid module-form" onSubmit={async e=>{
+      e.preventDefault();
+      const fd=new FormData(e.currentTarget);
+      try {
+        const sid=String(fd.get('studentId'));
+        const term=encodeURIComponent(String(fd.get('term')||''));
+        const year=String(fd.get('academicYear'));
+        setReport(await request(`/reports/students/${sid}?term=${term}&year=${year}`,token));
+      } catch(err) {
+        setError(err instanceof Error?err.message:'Could not create report.');
+      }
+    }}>
+      {select('studentId','Learner',students.map(s=>({value:s.id,label:`${s.firstName} ${s.lastName} (${s.admissionNumber})`})))}
+      {input('term','Term (leave blank for full year)','text',false)}
+      {input('academicYear','Academic year','number')}
+      <button className="primary-btn">Generate report</button>
+    </form>
+    {report&&<article className="report-sheet">
+      <header>
+        <div><span className="eyebrow">SCHOOL MANAGEMENT SYSTEM</span><h2>Student Report</h2></div>
+        <button className="secondary-btn no-print" onClick={()=>window.print()}>Print report</button>
+      </header>
+      <p><strong>{report.student.firstName} {report.student.lastName}</strong> · {report.student.admissionNumber} · {report.student.className||'No class assigned'}</p>
+      <p>{report.term||'Full year'} · {report.academicYear}</p>
+      <div className="stat-grid report-stats">
+        <div className="stat-card"><span>Attendance</span><strong>{report.attendance.recorded?Math.round(report.attendance.present/report.attendance.recorded*100):0}%</strong></div>
+        <div className="stat-card"><span>Days recorded</span><strong>{report.attendance.recorded}</strong></div>
+        <div className="stat-card"><span>Late arrivals</span><strong>{report.attendance.late}</strong></div>
+      </div>
+      <div className="table-wrap"><table><thead><tr><th>SUBJECT</th><th>ASSESSMENT</th><th>SCORE</th><th>PERCENT</th></tr></thead><tbody>
+        {report.marks.map((m:any,i:number)=><tr key={i}><td>{m.subjectName}</td><td>{m.assessmentName}</td><td>{m.score} / {m.maximumScore}</td><td>{m.percentage}%</td></tr>)}
+      </tbody></table></div>
+    </article>}
+  </>}
   {page==='Calendar'&&<><form className="form-grid module-form" onSubmit={e=>submit(e,'/events')}>{input('title','Event title')}{input('startsAt','Starts','datetime-local')}{input('endsAt','Ends','datetime-local',false)}<label className="span-two">Description<textarea name="description" rows={3}/></label><button className="primary-btn" disabled={busy}>Add calendar event</button></form>{rows.map(r=><div className="quick-action" key={r.id}><CalendarDays/><span><strong>{r.title}</strong><small>{new Date(r.startsAt).toLocaleString()} {r.description&&`· ${r.description}`}</small></span></div>)}</>}
   </section>
 }
