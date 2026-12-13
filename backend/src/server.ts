@@ -55,6 +55,34 @@ app.post('/api/auth/login', async (req, res) => {
 
 app.get('/api/auth/me', requireAuth, (req: AuthRequest, res) => res.json({ user: req.user }));
 
+app.post('/api/auth/change-password', requireAuth, async (req: AuthRequest, res) => {
+  const schema = z.object({
+    currentPassword: z.string().min(1).max(200),
+    newPassword: z.string().min(14).max(200)
+      .regex(/[a-z]/, 'Use a lowercase letter')
+      .regex(/[A-Z]/, 'Use an uppercase letter')
+      .regex(/[0-9]/, 'Use a number')
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: 'Use at least 14 characters with uppercase and lowercase letters and a number.' });
+
+  try {
+    const result = await pool.query('SELECT password_hash FROM app_users WHERE id=$1 AND is_active=TRUE', [req.user!.id]);
+    if (!result.rowCount) return res.status(401).json({ error: 'Account is unavailable.' });
+    const matches = await bcrypt.compare(parsed.data.currentPassword, result.rows[0].password_hash);
+    if (!matches) return res.status(400).json({ error: 'The current password is incorrect.' });
+    if (parsed.data.currentPassword === parsed.data.newPassword) return res.status(400).json({ error: 'Choose a password different from the current password.' });
+
+    const passwordHash = await bcrypt.hash(parsed.data.newPassword, 12);
+    await pool.query('UPDATE app_users SET password_hash=$1, updated_at=NOW() WHERE id=$2', [passwordHash, req.user!.id]);
+    await pool.query('INSERT INTO audit_logs(actor_id, action, entity_type, entity_id) VALUES($1,$2,$3,$4)', [req.user!.id, 'CHANGE_PASSWORD', 'app_user', req.user!.id]);
+    res.json({ message: 'Password changed successfully.' });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: 'Could not change the password.' });
+  }
+});
+
 const defaultSettings = {
   schoolName: 'School Management System',
   schoolShortName: 'SMS',
@@ -616,8 +644,3 @@ async function synchronizeHostedAdministrator() {
   const passwordHash = await bcrypt.hash(password, 12);
   await pool.query(`INSERT INTO app_users(full_name,email,password_hash,role,is_active) VALUES($1,$2,$3,'admin',TRUE) ON CONFLICT(email) DO UPDATE SET full_name=EXCLUDED.full_name,password_hash=EXCLUDED.password_hash,role='admin',is_active=TRUE,updated_at=NOW()`, [name, email, passwordHash]);
 }
-
-startServer().catch((err) => {
-  console.error('Could not initialise the school database. Confirm PostgreSQL is running and the schema is installed.', err);
-  process.exitCode = 1;
-});
